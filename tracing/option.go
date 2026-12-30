@@ -64,3 +64,11 @@ func WithServerAddressProvider(serverAddressProvider func(dialector gorm.Dialect
 		p.serverAddressProvider = serverAddressProvider
 	}
 }
+
+// WithSpanModifier configures a function that is called right before the span ends,
+// so it can override the span name and attributes set by the plugin.
+func WithSpanModifier(spanModifier func(tx *gorm.DB, span trace.Span)) Option {
+	return func(p *otelPlugin) {
+		p.spanModifier = spanModifier
+	}
+}
