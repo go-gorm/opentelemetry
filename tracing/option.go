@@ -30,10 +30,20 @@ func WithDBSystem(name string) Option {
 	}
 }
 
-// WithoutQueryVariables configures the db.statement attribute to exclude query variables
+// WithQueryVariables configures the db.query.text attribute to include query variables.
+// They are excluded by default because they may contain sensitive data.
+func WithQueryVariables() Option {
+	return func(p *otelPlugin) {
+		p.includeQueryVars = true
+	}
+}
+
+// WithoutQueryVariables configures the db.query.text attribute to exclude query variables.
+//
+// Deprecated: query variables are excluded by default, this option can be removed.
 func WithoutQueryVariables() Option {
 	return func(p *otelPlugin) {
-		p.excludeQueryVars = true
+		p.includeQueryVars = false
 	}
 }
 

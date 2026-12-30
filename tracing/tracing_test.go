@@ -115,6 +115,39 @@ func TestOtel(t *testing.T) {
 			},
 		},
 		{
+			// query variables are excluded by default
+			do: func(ctx context.Context, db *gorm.DB) {
+				err := db.Exec("CREATE TABLE vars_default (token text)").Error
+				require.NoError(t, err)
+				var token string
+				err = db.WithContext(ctx).Table("vars_default").Select("token").Where("token = ?", "secret").Scan(&token).Error
+				require.NoError(t, err)
+			},
+			require: func(t *testing.T, spans []sdktrace.ReadOnlySpan) {
+				require.Equal(t, 2, len(spans))
+
+				m := attrMap(spans[1].Attributes())
+				require.Equal(t, "SELECT token FROM `vars_default` WHERE token = ?", m[semconv.DBQueryTextKey].AsString())
+			},
+		},
+		{
+			// query variables are included when opted in
+			opts: []Option{WithQueryVariables()},
+			do: func(ctx context.Context, db *gorm.DB) {
+				err := db.Exec("CREATE TABLE vars_enabled (token text)").Error
+				require.NoError(t, err)
+				var token string
+				err = db.WithContext(ctx).Table("vars_enabled").Select("token").Where("token = ?", "secret").Scan(&token).Error
+				require.NoError(t, err)
+			},
+			require: func(t *testing.T, spans []sdktrace.ReadOnlySpan) {
+				require.Equal(t, 2, len(spans))
+
+				m := attrMap(spans[1].Attributes())
+				require.Equal(t, "SELECT token FROM `vars_enabled` WHERE token = \"secret\"", m[semconv.DBQueryTextKey].AsString())
+			},
+		},
+		{
 			do: func(ctx context.Context, db *gorm.DB) {
 				var num int
 				db.Config.Dialector = &postgres.Dialector{
