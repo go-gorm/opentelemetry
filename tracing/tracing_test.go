@@ -166,6 +166,40 @@ func TestOtel(t *testing.T) {
 				require.Equal(t, "test.dsn", m[semconv.ServerAddressKey].AsString())
 			},
 		},
+		{
+			// the modifier overrides the name and attributes set by the plugin
+			do: func(ctx context.Context, db *gorm.DB) {
+				err := db.Exec("CREATE TABLE span_modifier (id int)").Error
+				require.NoError(t, err)
+				var num int
+				ctx = context.WithValue(ctx, spanNameKey{}, "Repo.Find")
+				err = db.WithContext(ctx).Table("span_modifier").Select("id").Scan(&num).Error
+				require.NoError(t, err)
+			},
+			opts: []Option{WithSpanModifier(modifySpan)},
+			require: func(t *testing.T, spans []sdktrace.ReadOnlySpan) {
+				require.Equal(t, 2, len(spans))
+				require.Equal(t, "Repo.Find", spans[1].Name())
+
+				m := attrMap(spans[1].Attributes())
+				require.Equal(t, "modified", m[semconv.DBOperationNameKey].AsString())
+				require.Equal(t, "select span_modifier", m[semconv.DBQuerySummaryKey].AsString())
+			},
+		},
+		{
+			// the modifier is also called when there is no table
+			do: func(ctx context.Context, db *gorm.DB) {
+				var num int
+				ctx = context.WithValue(ctx, spanNameKey{}, "Repo.Raw")
+				err := db.WithContext(ctx).Raw("SELECT 42").Scan(&num).Error
+				require.NoError(t, err)
+			},
+			opts: []Option{WithSpanModifier(modifySpan)},
+			require: func(t *testing.T, spans []sdktrace.ReadOnlySpan) {
+				require.Equal(t, 1, len(spans))
+				require.Equal(t, "Repo.Raw", spans[0].Name())
+			},
+		},
 	}
 
 	for i, test := range tests {
@@ -220,6 +254,15 @@ func TestOtelPlugin_ContextRestoration(t *testing.T) {
 	after = p.after()
 	require.NotPanics(t, func() { after(db) })
 	require.Equal(t, origCtx, db.Statement.Context)
+}
+
+type spanNameKey struct{}
+
+func modifySpan(tx *gorm.DB, span trace.Span) {
+	if name, ok := tx.Statement.Context.Value(spanNameKey{}).(string); ok {
+		span.SetName(name)
+	}
+	span.SetAttributes(semconv.DBOperationName("modified"))
 }
 
 func attrMap(attrs []attribute.KeyValue) map[attribute.Key]attribute.Value {

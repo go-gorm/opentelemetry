@@ -37,6 +37,7 @@ type otelPlugin struct {
 	serverAddressProvider  func(dialector gorm.Dialector) string
 	recordStackTraceInSpan bool
 	queryFormatter         func(query string) string
+	spanModifier           func(tx *gorm.DB, span trace.Span)
 }
 
 func NewPlugin(opts ...Option) gorm.Plugin {
@@ -184,6 +185,10 @@ func (p *otelPlugin) after() gormHookFunc {
 		default:
 			span.RecordError(tx.Error)
 			span.SetStatus(codes.Error, tx.Error.Error())
+		}
+
+		if p.spanModifier != nil {
+			p.spanModifier(tx, span)
 		}
 	}
 }
