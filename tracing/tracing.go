@@ -32,7 +32,7 @@ type otelPlugin struct {
 	provider               trace.TracerProvider
 	tracer                 trace.Tracer
 	attrs                  []attribute.KeyValue
-	excludeQueryVars       bool
+	includeQueryVars       bool
 	excludeMetrics         bool
 	serverAddressProvider  func(dialector gorm.Dialector) string
 	recordStackTraceInSpan bool
@@ -145,13 +145,9 @@ func (p *otelPlugin) after() gormHookFunc {
 			attrs = append(attrs, sys)
 		}
 
-		vars := tx.Statement.Vars
-
-		var query string
-		if p.excludeQueryVars {
-			query = tx.Statement.SQL.String()
-		} else {
-			query = tx.Dialector.Explain(tx.Statement.SQL.String(), vars...)
+		query := tx.Statement.SQL.String()
+		if p.includeQueryVars {
+			query = tx.Dialector.Explain(query, tx.Statement.Vars...)
 		}
 
 		formatQuery := p.formatQuery(query)
